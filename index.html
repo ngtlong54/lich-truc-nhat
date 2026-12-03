@@ -32,17 +32,17 @@ setTimeout(function(){ if (!window.__lk) document.documentElement.classList.remo
 <meta property="og:description" content="Xem lịch trực nhật, danh sách lớp và quy định của lớp 12A1.">
 <meta property="og:url" content="https://ngtlong54.github.io/lich-truc-nhat/">
 <link rel="canonical" href="https://ngtlong54.github.io/lich-truc-nhat/">
-<meta property="og:image" content="https://lh3.googleusercontent.com/d/1sGcoqWhJTTCdAxzoq1Pm7ikPYZKwYlGI=w1200-h630-c-rj">
-<meta property="og:image:secure_url" content="https://lh3.googleusercontent.com/d/1sGcoqWhJTTCdAxzoq1Pm7ikPYZKwYlGI=w1200-h630-c-rj">
-<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image" content="https://ngtlong54.github.io/lich-truc-nhat/og-image.png?v=2">
+<meta property="og:image:secure_url" content="https://ngtlong54.github.io/lich-truc-nhat/og-image.png?v=2">
+<meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Lịch Trực Nhật 12A1">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Lịch Trực Nhật 12A1">
 <meta name="twitter:description" content="Xem lịch trực nhật, danh sách lớp và quy định của lớp 12A1.">
-<meta name="twitter:image" content="https://lh3.googleusercontent.com/d/1sGcoqWhJTTCdAxzoq1Pm7ikPYZKwYlGI=w1200-h630-c-rj">
-<link rel="image_src" href="https://lh3.googleusercontent.com/d/1sGcoqWhJTTCdAxzoq1Pm7ikPYZKwYlGI=w1200-h630-c-rj">
+<meta name="twitter:image" content="https://ngtlong54.github.io/lich-truc-nhat/og-image.png?v=2">
+<link rel="image_src" href="https://ngtlong54.github.io/lich-truc-nhat/og-image.png?v=2">
 <link rel="preconnect" href="https://cdn.tailwindcss.com">
 <link rel="preconnect" href="https://cdnjs.cloudflare.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3442,6 +3442,18 @@ html.lite .inv-bd{-webkit-backdrop-filter:none;backdrop-filter:none}
 @keyframes invCardIn{from{opacity:0;transform:translateY(44px) scale(.8)}}
 @media (prefers-reduced-motion:reduce){.inv,.inv *{animation:none!important;transition:none!important}}
 @media (max-width:380px){.inv-in{padding:40px 24px 30px}.inv-day{font-size:4rem}}
+/* invite-fix-v2 */
+.inv{overflow:hidden}
+/* --- Animation: giấy trượt hẳn ra khỏi phong thư --- */
+.inv-env{transition:transform 1s cubic-bezier(.3,.9,.3,1)}
+.inv-env.rise{transform:translateY(72px)}
+.e-paper{transition:transform 1s cubic-bezier(.25,.85,.3,1);box-shadow:0 -2px 14px rgb(0 0 0/.22),0 0 0 1px color-mix(in srgb,var(--acc) 45%,transparent)}
+.inv-env.rise .e-paper{transform:translateY(-114%)}
+.inv-env.go+.inv-tap{opacity:0;animation:none;transition:opacity .3s}
+/* --- Thiệp hiển thị trọn vẹn, không cuộn --- */
+.inv-card:not(.inv-edit){transform-origin:50% 0;max-width:100%}
+.inv-card:not(.inv-edit) .inv-in{max-height:none;overflow:visible}
+.inv-card:not(.inv-edit) .inv-row .vl,.inv-card:not(.inv-edit) .inv-row li{overflow-wrap:anywhere;word-break:break-word}
 </style>
 <script id="invite-js">
 (function(){
@@ -3582,9 +3594,27 @@ function btn(icon,label,fn,cls){
   b.appendChild(document.createTextNode(label));
   b.addEventListener('click',fn);return b;
 }
+var fitRO=null;
+function fitCard(){
+  if(!root||root.hidden||!view)return;
+  var c=view.querySelector('.inv-stack:last-child .inv-card:not(.inv-edit)');
+  if(!c)return;
+  c.style.transform='';c.style.marginBottom='';
+  var h=c.offsetHeight,w=c.offsetWidth;if(!h||!w)return;
+  var bar=view.querySelector('.inv-stack:last-child .inv-bar');
+  var barH=bar?bar.offsetHeight+14:0;
+  var availH=root.clientHeight-112-barH,availW=root.clientWidth-28;
+  var k=Math.max(.45,Math.min(1,availH/h,availW/w));
+  if(k<1){c.style.transform='scale('+k.toFixed(4)+')';c.style.marginBottom=(h*k-h).toFixed(1)+'px';}
+}
 function swap(n,soft){
   var olds=[].slice.call(view.children);
   view.appendChild(n);
+  fitCard();
+  setTimeout(fitCard,120);setTimeout(fitCard,600);
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitCard);
+  if(window.ResizeObserver&&!fitRO){fitRO=new ResizeObserver(fitCard);fitRO.observe(root);}
+  else if(!window.ResizeObserver&&!window.__invFitBound){window.__invFitBound=1;window.addEventListener('resize',fitCard);}
   olds.forEach(function(o){if(soft){o.classList.add('leave');setTimeout(function(){o.remove();},520);}else o.remove();});
 }
 
@@ -3608,7 +3638,7 @@ function openEnvelope(env){
   setTimeout(function(){
     mode='card';burst();swap(cardStack(true),true);opening=false;
     var b=view.querySelector('.inv-btn');if(b)b.focus({preventScroll:true});
-  },fast?40:1500);
+  },fast?40:1950);
 }
 function burst(){
   if(reduce()||document.documentElement.classList.contains('lite')||!root.animate)return;
