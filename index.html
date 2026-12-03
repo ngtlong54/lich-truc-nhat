@@ -3463,6 +3463,18 @@ html.lite .inv-bd{-webkit-backdrop-filter:none;backdrop-filter:none}
 .inv .inv-env.rise{transform:translateY(var(--dy,0px))}
 .inv .inv-env.rise .e-paper{transform:translateY(-84%)}
 .inv .inv-env.go+.inv-tap{opacity:0;animation:none;transition:opacity .3s}
+/* invite-admin-v1 */
+/* CSS chung của web ép mọi <button> overflow:hidden + transition ngắn => tờ thiệp bị cắt và giật */
+html body .inv button.inv-env{overflow:visible!important;transition:transform 1s cubic-bezier(.3,.9,.3,1)!important}
+html body .inv button.inv-env:not(.rise):active{transform:none!important}
+.inv .e-paper{will-change:transform;backface-visibility:hidden}
+/* Hộp nhập mật khẩu admin */
+.inv-auth{text-align:left}
+.inv-auth .inv-in{padding:34px 26px 24px}
+.inv-err{min-height:1.4em;margin:8px 0 10px;font-size:.78rem;font-weight:600;color:#b3261e}
+.inv-auth .inv-bar .inv-btn{border-color:color-mix(in srgb,var(--acc-ink) 40%,transparent);background:transparent;color:var(--ink)}
+.inv-auth .inv-bar .inv-btn.pri{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.inv-auth .inv-btn:disabled{opacity:.4;cursor:not-allowed}
 </style>
 <script id="invite-js">
 (function(){
@@ -3512,7 +3524,7 @@ var WD=['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ S�
 var CORNER='<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M2 38V9C2 5 5 2 9 2h29" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 38V15c0-4 3-7 7-7h23" fill="none" stroke="currentColor" stroke-width=".8" opacity=".5"/><circle cx="2" cy="2" r="2.3" fill="currentColor"/></svg>';
 
 var root=null, view=null, toastEl=null, tt=0;
-var mode='closed', prevFocus=null, opening=false, closing=false;
+var mode='closed', prevFocus=null, opening=false, closing=false, authed=false;
 var fbRef=null, fbTries=0;
 var data=merge(readLocal());
 
@@ -3592,8 +3604,8 @@ function build(){
   var x=el('button','inv-x');x.type='button';x.setAttribute('aria-label','Đóng');x.innerHTML='<i class="fa-solid fa-xmark"></i>';
   view=el('div','inv-view');
   root.appendChild(bd);root.appendChild(view);root.appendChild(x);
-  x.addEventListener('click',function(){mode==='edit'?cancelEdit():closeInvite();});
-  bd.addEventListener('click',function(){if(mode!=='edit')closeInvite();});
+  x.addEventListener('click',function(){mode==='edit'||mode==='auth'?cancelEdit():closeInvite();});
+  bd.addEventListener('click',function(){if(mode!=='edit'&&mode!=='auth')closeInvite();});
   view.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.inv-env');if(b)openEnvelope(b);});
   document.body.appendChild(root);
 }
@@ -3727,13 +3739,77 @@ function cardStack(enter){
   var s=el('div','inv-stack '+(enter?'enter':'swap'));
   s.appendChild(cardEl());
   var bar=el('div','inv-bar');
-  bar.appendChild(btn('fa-pen','Chỉnh sửa',renderEdit));
+  bar.appendChild(btn('fa-pen','Chỉnh sửa',requestEdit));
   bar.appendChild(btn('fa-xmark','Đóng',closeInvite));
   s.appendChild(bar);return s;
 }
 
+/* ---------- Xác thực admin trước khi sửa thiệp ---------- */
+var LOCK_KEY='inv_admin_lock';
+function readLock(){
+  try{var o=JSON.parse(localStorage.getItem(LOCK_KEY)||'{}');return {f:+o.f||0,until:+o.until||0};}
+  catch(e){return {f:0,until:0};}
+}
+function writeLock(o){try{localStorage.setItem(LOCK_KEY,JSON.stringify(o));}catch(e){}}
+/* Dùng cùng cách băm với mật khẩu admin của trang (AUTH.hAdm) */
+function checkAdmin(v){
+  var te=new TextEncoder();
+  return crypto.subtle.importKey('raw',te.encode(v),'PBKDF2',false,['deriveBits']).then(function(k){
+    return crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode(AUTH.salt),iterations:AUTH.it},k,256);
+  }).then(function(b){
+    var h=Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2);}).join('');
+    return h===AUTH.hAdm;
+  });
+}
+function requestEdit(){
+  if(authed){renderEdit();return;}
+  mode='auth';
+  var s=el('div','inv-stack swap'),c=el('article','inv-card inv-edit inv-auth'),f=el('form','inv-in');
+  f.noValidate=true;
+  f.appendChild(el('h3','inv-eh','Chỉ dành cho admin'));
+  f.appendChild(el('p','inv-es','Nhập mật khẩu admin để sửa thông tin thiệp.'));
+  var inp=el('input','inv-inp');inp.type='password';inp.autocomplete='off';
+  inp.placeholder='Mật khẩu admin';inp.setAttribute('aria-label','Mật khẩu admin');
+  var err=el('p','inv-err');err.setAttribute('role','alert');
+  var bar=el('div','inv-bar');
+  var ok=btn('fa-lock-open','Xác nhận',function(){},'pri');ok.type='submit';
+  bar.appendChild(ok);bar.appendChild(btn('fa-rotate-left','Hủy',cancelEdit));
+  f.appendChild(inp);f.appendChild(err);f.appendChild(bar);
+  var busy=false;
+  function tick(){
+    if(!f.isConnected)return;
+    var left=Math.ceil((readLock().until-Date.now())/1000);
+    if(left>0){
+      inp.disabled=ok.disabled=true;
+      err.textContent='Sai quá nhiều lần. Chờ '+left+' giây.';
+      setTimeout(tick,500);
+    }else if(inp.disabled&&!busy){inp.disabled=ok.disabled=false;err.textContent='';}
+  }
+  f.addEventListener('submit',function(e){
+    e.preventDefault();
+    var v=inp.value;
+    if(busy||!v||readLock().until>Date.now())return;
+    if(!(window.crypto&&crypto.subtle)){err.textContent='Hãy mở trang bằng HTTPS.';return;}
+    busy=true;ok.disabled=true;err.textContent='Đang kiểm tra...';
+    checkAdmin(v).then(function(good){
+      busy=false;
+      if(!f.isConnected||mode!=='auth')return;   /* đã đóng hoặc hủy trong lúc chờ */
+      ok.disabled=false;inp.value='';
+      if(good){writeLock({f:0,until:0});authed=true;renderEdit();return;}
+      var st=readLock();st.f++;
+      if(st.f%3===0)st.until=Date.now()+30000*(st.f/3);
+      writeLock(st);err.textContent='Sai mật khẩu admin.';tick();
+    }).catch(function(){busy=false;ok.disabled=false;err.textContent='Không kiểm tra được, hãy thử lại.';});
+  });
+  c.appendChild(f);s.appendChild(c);
+  swap(s);
+  tick();
+  if(!inp.disabled)inp.focus({preventScroll:true});
+}
+
 /* Chỉnh sửa */
 function renderEdit(){
+  if(!authed)return;
   mode='edit';
   var d=data,sel=d.theme,inputs={};
   var s=el('div','inv-stack swap'),c=el('article','inv-card inv-edit'),inn=el('div','inv-in');
@@ -3805,7 +3881,7 @@ function openInvite(){
   if(!root)build();
   fbInit();
   prevFocus=document.activeElement;
-  closing=false;opening=false;
+  closing=false;opening=false;authed=false;
   root.dataset.theme=data.theme;
   root.classList.remove('out');root.hidden=false;
   mode='closed';
@@ -3835,7 +3911,7 @@ function tryOpen(inp){
 /* Bắt ở pha capture trên document: chạy trước trình xử lý mật khẩu gốc nên không bị tính là nhập sai */
 document.addEventListener('keydown',function(e){
   if(root&&!root.hidden){
-    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();mode==='edit'?cancelEdit():closeInvite();}
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();mode==='edit'||mode==='auth'?cancelEdit():closeInvite();}
     else if(e.key==='Tab'){
       var f=[].filter.call(root.querySelectorAll('button,input,textarea,a[href]'),function(x){return !x.disabled&&x.offsetParent!==null;});
       if(!f.length)return;
