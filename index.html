@@ -3454,6 +3454,15 @@ html.lite .inv-bd{-webkit-backdrop-filter:none;backdrop-filter:none}
 .inv-card:not(.inv-edit){transform-origin:50% 0;max-width:100%}
 .inv-card:not(.inv-edit) .inv-in{max-height:none;overflow:visible}
 .inv-card:not(.inv-edit) .inv-row .vl,.inv-card:not(.inv-edit) .inv-row li{overflow-wrap:anywhere;word-break:break-word}
+/* invite-env-v3 */
+/* phong thư luôn đủ nhỏ để cả tờ thiệp lúc đưa ra nằm gọn trong màn hình */
+.inv .inv-env{--w:min(84vw,340px,calc((100vh - 96px)/1.15));--w:min(84vw,340px,calc((100dvh - 96px)/1.15));
+  transition:transform 1s cubic-bezier(.3,.9,.3,1)}
+/* tờ thiệp ra 3/4: dịch lên 84% chiều cao tờ giấy, 1/4 còn lại ở trong túi */
+.inv .e-paper{transition:transform 1s cubic-bezier(.25,.85,.3,1)}
+.inv .inv-env.rise{transform:translateY(var(--dy,0px))}
+.inv .inv-env.rise .e-paper{transform:translateY(-84%)}
+.inv .inv-env.go+.inv-tap{opacity:0;animation:none;transition:opacity .3s}
 </style>
 <script id="invite-js">
 (function(){
@@ -3630,10 +3639,23 @@ function closedEl(){
   w.querySelector('.e-seal b').textContent=sealText();
   return w;
 }
+/* Tờ thiệp ra 3/4 => đỉnh tờ giấy nằm cao hơn đỉnh phong thư ~0.645 chiều cao phong thư.
+   Hạ phong thư xuống vừa đủ để đỉnh đó cách mép trên màn hình >= 24px (và đáy không tràn). */
+function fitEnv(env){
+  try{
+    var r=env.getBoundingClientRect(),E=r.height,vh=window.innerHeight;
+    var safeTop=Math.max(24,(parseFloat(getComputedStyle(root).paddingTop)||0)+8);
+    var top=r.top-0.645*E;
+    var dy=Math.max(0,safeTop-top);
+    var maxDy=Math.max(0,vh-16-r.bottom);
+    env.style.setProperty('--dy',Math.min(dy,maxDy).toFixed(1)+'px');
+  }catch(e){}
+}
 function openEnvelope(env){
   if(opening||mode!=='closed')return;
   opening=true;env.classList.add('go');
   var fast=reduce();
+  fitEnv(env);
   setTimeout(function(){env.classList.add('rise');},fast?0:650);
   setTimeout(function(){
     mode='card';burst();swap(cardStack(true),true);opening=false;
