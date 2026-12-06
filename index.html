@@ -1460,7 +1460,7 @@ html:root body #cardsGrid{display:grid!important;grid-template-columns:minmax(0,
   </div>
 </main>
 
-<footer class="mt-16 text-center text-xs text-slate-500 border-t border-slate-800/60 pt-6"><p>© <a href="https://www.facebook.com/ntlong5409/" target="_blank" rel="noopener noreferrer" class="text-cyan-400 hover:underline underline-offset-2">Nguyễn Tiến Long</a> - 12A1 - MC I</p><p id="appVersion" class="mt-1.5 text-[11px] text-slate-500"><i class="fa-solid fa-wrench mr-1.5"></i>Phiên bản 2026.12.03-ver.20/12-SECRET_UPDATE</p></footer>
+<footer class="mt-16 text-center text-xs text-slate-500 border-t border-slate-800/60 pt-6"><p>© <a href="https://www.facebook.com/ntlong5409/" target="_blank" rel="noopener noreferrer" class="text-cyan-400 hover:underline underline-offset-2">Nguyễn Tiến Long</a> - 12A1 - MC I</p><p id="appVersion" class="mt-1.5 text-[11px] text-slate-500"><i class="fa-solid fa-wrench mr-1.5"></i>Phiên bản 2026.12.06 - ver.21</p></footer>
 
 <!-- patch-v13: dock nổi ở đáy chứa mọi nút chức năng -->
 <nav id="v13Dock" class="v13-dock" aria-label="Thanh công cụ">
@@ -2711,8 +2711,20 @@ window.__lk = { msg, sync, shake, unlock, lock };
   }
 
   function syncValues(){
-    grid.querySelectorAll('select.dsel').forEach(el => { el.value = getChoice(el.name) || ''; el.dataset.v = el.value; });
-    grid.querySelectorAll('span.dview').forEach(el => { const v = getChoice(el.dataset.key) || ''; el.dataset.v = v; el.textContent = v ? (DUTY[v] || v) : 'Chưa điểm danh'; });
+    /* patch-v21: quá 1 tuần (7 ngày kể từ ngày trực) vẫn chưa điểm danh -> tự động KHÔNG TRỰC NHẬT */
+    const t0 = startOfToday().getTime(), WEEK = 7 * 864e5;
+    const overdue = el => { const c = el.closest('.dcard'); return !!c && (+c.dataset.ts + WEEK) <= t0; };
+    grid.querySelectorAll('select.dsel').forEach(el => {
+      el.value = getChoice(el.name) || ''; el.dataset.v = el.value;
+      const o = el.options[0];
+      if (o && o.value === '') o.textContent = (!el.value && overdue(el)) ? '-- Tự động: Không trực nhật --' : '-- Chọn --';
+    });
+    grid.querySelectorAll('span.dview').forEach(el => {
+      const v = getChoice(el.dataset.key) || '';
+      if (!v && overdue(el)) { el.dataset.v = 'vắng'; el.dataset.auto = '1'; el.textContent = 'KHÔNG TRỰC NHẬT'; return; }
+      el.dataset.v = v; el.removeAttribute('data-auto');
+      el.textContent = v ? (DUTY[v] || v) : 'Chưa điểm danh';
+    });
   }
 
   /* ---------- Thao tác chỉnh sửa trong thẻ ---------- */
@@ -2822,7 +2834,21 @@ window.__lk = { msg, sync, shake, unlock, lock };
     const pen = w.penalty, base = (pen.days || []).map(Number);
     const avail = WEEKDAYS.filter(d => Array.isArray(w.days[d]));   /* chỉ các ngày có lịch trực (không tính ngày nghỉ / ngày trống) */
     const checked = avail.filter(d => base.indexOf(d) >= 0);
-    badge.style.display = (pen.name && !checked.length && avail.some(d => dayDate(w, d).getTime() <= startOfToday().getTime())) ? 'inline-block' : 'none';
+    /* patch-v21 */
+    { /* patch-v21: tự động VẮNG THỨ X / KHÔNG TRỰC NHẬT cho người bị phạt cả tuần */
+      const t0 = startOfToday().getTime();
+      const absent = pen.name ? avail.filter(d => dayDate(w, d).getTime() < t0 && checked.indexOf(d) < 0) : [];
+      const weekOver = t0 >= dayDate(w, 2).getTime() + 7 * 864e5;
+      let txt = '';
+      if (pen.name && avail.length && !checked.length && weekOver) txt = 'KHÔNG TRỰC NHẬT';
+      else if (absent.length) {
+        const nums = absent.filter(d => d !== 8).map(String), cn = absent.indexOf(8) >= 0;
+        txt = 'VẮNG ' + (nums.length ? 'THỨ ' + nums.join(', ') + (cn ? ', CHỦ NHẬT' : '') : 'CHỦ NHẬT');
+      }
+      badge.textContent = txt;
+      badge.title = txt ? 'Tự động: chưa được điểm danh buổi trực nhật' : '';
+      badge.style.display = txt ? 'inline-block' : 'none';
+    }
     const label = '<span class="pa-label"><i class="fa-solid fa-clipboard-user mr-1"></i>Buổi trực nhật:</span>';
     let html = '';
     if (editMode && avail.length) {

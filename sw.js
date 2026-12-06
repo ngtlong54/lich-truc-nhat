@@ -2,7 +2,7 @@
    - File cùng trang web: lưu để mở được khi mất mạng.
    - Thư viện CDN (Tailwind, Font Awesome, font, Firebase SDK): cũng được lưu để trang không mất giao diện khi offline.
    - Dữ liệu Firebase Database KHÔNG bị can thiệp (web tự lưu bản sao lịch trong localStorage). */
-const CACHE = 'truc-nhat-12a1-v2';
+const CACHE = 'truc-nhat-12a1-v3';
 
 const LOCAL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 const CDN = [
