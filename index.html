@@ -1680,28 +1680,8 @@ html:root body #cardsGrid{display:grid!important;grid-template-columns:minmax(0,
 <script>
 /* Dữ liệu khởi tạo lần đầu. Sau đó dữ liệu lưu trên Firebase và sửa trực tiếp trên web.
    start = [năm, tháng (0-11), ngày] của THỨ 2. Khóa ngày: 2..7 = Thứ 2..Thứ 7, 8 = Chủ Nhật. */
-const DEFAULT_WEEKS = [
-  { id:'w46', prefix:'', start:[2026,10,9],
-    penalty:{ name:'Lê Đình Trường', label:'(Trực hết năm 2026)', until:'ĐẾN HẾT NĂM 2026' },
-    days:{
-      2:['Lê Quỳnh Anh','Đào Thị Ngọc Anh','Nguyễn Quốc Bảo'],
-      3:['Nguyễn Thái Bảo','Vũ Trí Dũng','Nguyễn Tùng Dương'],
-      4:['Văn Bạch Dương','Đinh Nhất Dương','Đỗ Chí Hiếu'],
-      5:['Đỗ Vũ Mạnh Hiển','Hoàng Trung Huy','Lương Gia Hân'],
-      6:['Đinh Ngọc Hưng','Cao Thanh Long','Hà Đức Kiên'],
-      7:['Nguyễn Trung Kiên']
-    } },
-  { id:'w47', prefix:'w47_', start:[2026,10,16],
-    penalty:{ name:'Lê Đình Trường', label:'(Trực hết năm 2026)', until:'ĐẾN HẾT NĂM 2026' },
-    days:{
-      2:['Nguyễn Ngọc Xuân Mai','Nguyễn Thanh Mai','Nguyễn Vũ Quang Minh'],
-      3:['Nguyễn Quang Minh','Đàm Nhật Minh','Phạm Văn Ninh'],
-      4:['Tô Minh Nguyệt','Hà Thảo Phương','Nguyễn Hoàng Quân'],
-      5:['Trần Quốc Thanh','Nguyễn Đắc Thành','Nghiêm Trọng'],
-      6:{ holiday:'Nghỉ lễ 20/11 - Ngày Nhà giáo Việt Nam' },
-      7:['Phạm Đăng Tùng']
-    } }
-];
+/* patch-offline-v1: đã bỏ dữ liệu tuần cố định; lịch lấy từ Firebase và bản lưu trên máy */
+const DEFAULT_WEEKS = [];
 /* Danh sách lớp mặc định: lấy từ tên đã có trong lịch trực; sau đó sửa trực tiếp trên web (cần mật khẩu) */
 const DEFAULT_ROSTER = (() => {
   const seen = new Set(), out = [];
@@ -2117,6 +2097,7 @@ window.__lk = { msg, sync, shake, unlock, lock };
   catch (e) { console.warn('Firebase lỗi:', e); db = null; }
   let syncPaused = false;   /* patch-v13: admin tạm dừng đồng bộ */
   const state = { choices:{}, weeks:{}, roster:null };
+  try { if (window.__oc) state.choices = Object.assign({}, window.__oc.choices()); } catch (e) {}   /* patch-offline-v1 */
   let loaded = false;
   /* Chữ ký của danh sách tuần (không phụ thuộc thứ tự khóa): để biết dữ liệu có thật sự đổi hay chỉ là "tiếng vọng" của chính mình */
   let lastSig = null;
@@ -2196,6 +2177,7 @@ window.__lk = { msg, sync, shake, unlock, lock };
     } else {
       try { const s = store.get('weeks_v2'); if (s) list = JSON.parse(s); } catch(e){}
     }
+    if (!list && !loaded && !testMode && window.__oc) list = window.__oc.weeks();   /* patch-offline-v1 */
     if (!list) list = DEFAULT_WEEKS;
     weeks = list.map(normalizeWeek).sort((a,b) => dayDate(a,2) - dayDate(b,2));
     if (!weeks.some(w => w.id === currentId)) {
@@ -2256,6 +2238,7 @@ window.__lk = { msg, sync, shake, unlock, lock };
     } else {
       try { const s = store.get('roster_v1'); if (s) list = JSON.parse(s); } catch(e){}
     }
+    if (!list && !loaded && !testMode && window.__oc) list = window.__oc.roster();   /* patch-offline-v1 */
     /* Hỗ trợ cả định dạng cũ ({id,name,role}) và định dạng gọn mới ([tên, chức vụ]) */
     roster = Array.isArray(list)
       ? list.map((s, i) => Array.isArray(s) ? normRoster({ id:'r' + (i + 1), name:s[0], role:s[1] }) : normRoster(s || {}))
@@ -3258,6 +3241,7 @@ window.__lk = { msg, sync, shake, unlock, lock };
   updateEditBtn(); loadWeeks(); loadRoster(); render(); refreshRoster();
 
   if (db) {
+    db.ref('.info/connected').on('value', s => { try { window.__oc && window.__oc.fb(!!s.val()); } catch (e) {} });   /* patch-offline-v1 */
     db.ref('.info/connected').on('value', s => setStatus(!!s.val(), s.val() ? 'Đã đồng bộ trực tuyến' : (syncPaused ? 'Đã tạm dừng đồng bộ' : 'Mất kết nối')));
     db.ref('duty').on('value', snap => {
       const v = snap.val() || {};
@@ -3266,6 +3250,7 @@ window.__lk = { msg, sync, shake, unlock, lock };
       state.choices = v.choices || {};
       state.weeks = v.weeks || {};
       state.roster = v.roster || null;
+      if (!testMode) { try { window.__oc && window.__oc.save(v); } catch (e) {} }   /* patch-offline-v1 */
       if (!loaded) {
         loaded = true;
         if (!v.rev && !Object.keys(state.weeks).length) {
@@ -3944,5 +3929,140 @@ window.__inviteCard={open:openInvite,close:closeInvite};
   u(); new MutationObserver(u).observe(r, { attributes: true, attributeFilter: ['class'] });
 })();
 </script>
+<!-- BEGIN patch-offline-v1 -->
+<style id="patch-offline-css">
+#offNetBar{position:sticky;top:0;z-index:60;display:none;align-items:center;gap:10px;padding:10px 14px;
+  padding-top:max(10px,env(safe-area-inset-top));font:600 13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color:#fff;background:#be123c;box-shadow:0 2px 12px rgba(0,0,0,.35)}
+#offNetBar.on{display:flex}
+#offNetBar.ok{background:#047857}
+#offNetBar i{font-size:15px}
+#offNetFull{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:24px;
+  background:rgba(8,12,24,.96);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#offNetFull.on{display:flex}
+#offNetFull .box{max-width:360px;width:100%;text-align:center;color:#e2e8f0;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#offNetFull .ic{width:72px;height:72px;margin:0 auto 18px;border-radius:20px;display:flex;align-items:center;
+  justify-content:center;font-size:30px;background:rgba(244,63,94,.15);color:#fb7185;border:1px solid rgba(244,63,94,.4)}
+#offNetFull h2{margin:0 0 8px;font-size:20px;font-weight:800;color:#fff}
+#offNetFull p{margin:0 0 20px;font-size:14px;line-height:1.55;color:#94a3b8}
+#offNetFull button{padding:11px 22px;border-radius:12px;border:0;font-weight:700;font-size:14px;cursor:pointer;
+  background:#22d3ee;color:#082f49}
+</style>
+<script id="patch-offline-js">
+(function(){
+  var KEY = 'offline_cache_v1', DAY = 864e5;
+
+  function rd(){ try { var s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch(e){ return null; } }
+  function startMs(w){ var s = w && w.start; return (s && s.length === 3) ? new Date(s[0], s[1], s[2]).getTime() : NaN; }
+  function endMs(w, t){ return t + ((w.days && w.days[8] ? 8 : 7) - 2) * DAY; }
+  function esc(s){ return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  /* Lưu bản sao: tuần hiện tại + tuần mới nhất (theo ngày) */
+  function save(v){
+    try {
+      if (!v || !v.weeks) return;
+      var list = [];
+      Object.keys(v.weeks).forEach(function(k){
+        try {
+          var w = JSON.parse(v.weeks[k]), t = startMs(w);
+          if (w && w.id && !isNaN(t)) list.push({ k:k, w:w, t:t, raw:v.weeks[k] });
+        } catch(e){}
+      });
+      if (!list.length) return;                 /* không ghi đè bản lưu tốt bằng dữ liệu rỗng */
+      list.sort(function(a,b){ return a.t - b.t; });
+      var td = new Date(); td.setHours(0,0,0,0); td = td.getTime();
+      var cur = null, bd = Infinity;
+      list.forEach(function(it){
+        var a = it.t, b = endMs(it.w, it.t);
+        var d = td < a ? Math.round((a - td) / DAY) : td > b ? Math.round((td - b) / DAY) : 0;
+        if (d <= bd) { bd = d; cur = it; }
+      });
+      var newest = list[list.length - 1], keep = [];
+      [cur, newest].forEach(function(x){ if (x && keep.indexOf(x) < 0) keep.push(x); });
+      var weeks = {}, choices = {}, src = v.choices || {};
+      keep.forEach(function(it){
+        weeks[it.k] = it.raw;
+        var re = new RegExp('^' + esc(it.w.prefix || '') + 't[2-8]_[^_]+$');
+        Object.keys(src).forEach(function(c){ if (re.test(c)) choices[c] = src[c]; });
+      });
+      localStorage.setItem(KEY, JSON.stringify({ t:Date.now(), weeks:weeks, choices:choices, roster:v.roster || null }));
+      refresh();
+    } catch(e){ /* hết dung lượng hoặc bị chặn: bỏ qua */ }
+  }
+  function weeks(){
+    var c = rd(); if (!c || !c.weeks) return null;
+    var out = [];
+    Object.keys(c.weeks).forEach(function(k){ try { out.push(JSON.parse(c.weeks[k])); } catch(e){} });
+    return out.length ? out : null;
+  }
+  function roster(){
+    var c = rd(); if (!c || !c.roster) return null;
+    try { var r = JSON.parse(c.roster); return Array.isArray(r) ? r : null; } catch(e){ return null; }
+  }
+  function choices(){ var c = rd(); return (c && c.choices) || {}; }
+  function has(){ return !!weeks(); }
+  function stamp(){
+    var c = rd(); if (!c || !c.t) return '';
+    var d = new Date(c.t), p = function(n){ return String(n).padStart(2,'0'); };
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ' ' + p(d.getDate()) + '/' + p(d.getMonth()+1);
+  }
+
+  /* ---------- Giao diện báo mất mạng ---------- */
+  var fbOk = null, fbTimer = 0, wasOff = false, okTimer = 0, bar, full;
+  function isOff(){ return navigator.onLine === false || fbOk === false; }
+
+  function build(){
+    if (bar) return;
+    bar = document.createElement('div');
+    bar.id = 'offNetBar'; bar.setAttribute('role', 'alert');
+    bar.innerHTML = '<i class="fa-solid fa-wifi"></i><span></span>';
+    document.body.insertBefore(bar, document.body.firstChild);
+    full = document.createElement('div');
+    full.id = 'offNetFull'; full.setAttribute('role', 'alertdialog');
+    full.innerHTML = '<div class="box"><div class="ic"><i class="fa-solid fa-wifi"></i></div>' +
+      '<h2>Không thể truy cập</h2>' +
+      '<p>Thiết bị đang không có kết nối mạng và chưa có dữ liệu nào được lưu. ' +
+      'Hãy bật mạng; lần truy cập đầu tiên có mạng, lịch trực mới nhất sẽ tự được lưu lại để xem khi mất mạng.</p>' +
+      '<button type="button" id="offNetRetry">Thử lại</button></div>';
+    document.body.appendChild(full);
+    full.querySelector('#offNetRetry').addEventListener('click', function(){ location.reload(); });
+  }
+  function refresh(){
+    build();
+    var off = isOff(), cached = has();
+    clearTimeout(okTimer);
+    if (off) {
+      wasOff = true;
+      bar.className = 'on';
+      bar.lastChild.textContent = cached
+        ? 'Không thể truy cập máy chủ (không có mạng). Đang xem bản đã lưu' + (stamp() ? ' lúc ' + stamp() : '') + '.'
+        : 'Không thể truy cập máy chủ (không có mạng).';
+      full.classList.toggle('on', !cached);
+    } else {
+      full.classList.remove('on');
+      if (wasOff) {
+        wasOff = false;
+        bar.className = 'on ok';
+        bar.lastChild.textContent = 'Đã có mạng trở lại, đang cập nhật lịch mới nhất...';
+        okTimer = setTimeout(function(){ bar.className = ''; }, 3500);
+      } else bar.className = '';
+    }
+  }
+  /* Firebase báo trạng thái kết nối; chờ 5 giây để tránh nháy khi mới mở trang */
+  function fb(ok){
+    clearTimeout(fbTimer);
+    if (ok) { fbOk = true; refresh(); }
+    else fbTimer = setTimeout(function(){ fbOk = false; refresh(); }, 5000);
+  }
+
+  window.__oc = { save:save, weeks:weeks, roster:roster, choices:choices, has:has, fb:fb, refresh:refresh };
+  window.addEventListener('offline', function(){ refresh(); });
+  window.addEventListener('online', function(){ fbOk = null; refresh(); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh);
+  else refresh();
+})();
+</script>
+<!-- END patch-offline-v1 -->
 </body>
 </html>
